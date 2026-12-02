@@ -286,6 +286,25 @@ package {
             nav.observe(game,6001); var jumpCount:int=jumps.length; nav.observe(game,6002); nav.observe(game,6003);
             expect(jumps.length==jumpCount+1 && joins.length==2,"one pad correction after an instance join");
             w.strPad="Left"; nav.observe(game,6004); expect(!nav.active,"confirmed cross-instance bookmark");
+            // A fresh instance, unvisited cells and duplicate names. No target,
+            // exit, live monster, or player pad is required for a listed frame.
+            w.strAreaName="pyramid-1"; w.strMapName="pyramid"; w.strFrame="Enter"; w.strPad="Spawn";
+            w.map.currentLabels=[{name:"Enter"},{name:"r1"},{name:"r7"}];
+            w.arrEvent=[]; w.monsters=[];
+            w.monmap=[{MonMapID:13,MonID:3,strFrame:"r1"},{MonMapID:14,MonID:3,strFrame:"R7",strPad:"mon9"},
+                {MonMapID:15,MonID:3,strFrame:"missing"}];
+            var choice:Object={area:w.strAreaName,cell:"r1"};
+            jumpCount=jumps.length;
+            expect(!nav.begin(game,choice,"14",7000) && nav.active,"first visit accepted by spawn ID");
+            expect(jumps.length==jumpCount+1 && jumps[jumpCount]=="r7/Left/false","real frame case, player pad only");
+            w.strFrame="r7"; w.strPad="Left"; w.map.currentLabel="r7";
+            expect(!nav.observe(game,7001) && !nav.active && !player.target && joins.length==2,"jump only inside this instance");
+            expect(nav.begin(game,choice,"15",7002)!=null && jumps.length==jumpCount+1,"unlisted frame stays unavailable");
+            expect(!nav.begin(game,choice,"13",7003) && jumps[jumpCount+1]=="r1/Left/false","unvisited spawn without a pad");
+            expect(nav.observe(game,11003)!=null && !nav.active && jumps.length==jumpCount+2,"no retries or joins on rejection");
+            door.tCell="r7"; door.enabled=false; w.arrEvent=[door]; w.strFrame="Enter";
+            expect(nav.begin(game,choice,"14",11004)!=null && jumps.length==jumpCount+2,"disabled exit overrides a remembered pad");
+
             w.mapLoadInProgress=true; expect(!nav.bookmark(game),"ignore incomplete map transitions");
         }
 
