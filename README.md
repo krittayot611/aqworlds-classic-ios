@@ -13,9 +13,9 @@ An unofficial iOS and iPadOS client for AQWorlds Classic.
 | Channel | Version | IPA |
 | --- | --- | --- |
 | Stable | 1 | [Download Classic IPA (no bot)](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1/AQWorlds-Classic-1.ipa) |
-| Unstable | 1.1.11 | [Download IPA with Skills, Mobs and Bookmark](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.11-unstable/AQWorlds-Classic-1.1.11-unstable.ipa) |
+| Unstable | 1.1.12 | [Download IPA with Skills, Mobs and Bookmark](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.12-unstable/AQWorlds-Classic-1.1.12-unstable.ipa) |
 
-Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. In Unstable 1.1.11, the three equal-sized controls sit halfway down the right-hand margin. On screens with more space above or below the game, they form a short row on the right. Opening a menu keeps the game centered at the same scale.
+Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. Unstable **1.1.12** fills the margins with the game’s textured background. The controls are centered in the usable space to the right of the game. On iPad and other screens with a wide margin above or below the game, the controls sit in a row on the right. Skills, Mobs and Marks open with the same short fade and respect Reduce Motion. Opening a panel keeps the game centered at the same scale.
 
 | Open | What you can do |
 | --- | --- |
@@ -27,9 +27,9 @@ Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. In Unstable 
 
 **Timing.** Turn on **Reset on target change** to restart the combo when you switch monsters. **Cooldown wait limit** applies to the whole set in milliseconds (0 means unlimited). **Delay before cast** applies to one skill (0 means immediate). Both timings default to 0.
 
-**Targeting and travel.** In **Skills**, **Selected** uses the monster you tap in the game. **Auto in room** picks a monster in the current cell and approaches it using its normal attack range. **Mobs** uses the current map’s available exits and previously visited cells. If a direct jump is unavailable, the list stays open and explains why. The app can jump to a listed spawn while the monster is respawning. Bookmarks check the saved cell and entrance and correct the pad at most once. You can cancel a pending jump from either map list. [Skua’s Auto and Jump controls](https://github.com/auqw/Skua/blob/master/usage.md) · [Grimlite Rev toolbar](https://auqw.github.io/d/guide.html)
+**Targeting and travel.** In **Skills**, **Selected** uses the monster you tap in the game. **Auto in room** picks a monster in the current cell and approaches it using its normal attack range. **Mobs** can jump to a listed monster’s cell on the loaded map, even on a first visit or while the monster is respawning. It uses the game’s travel controls and stays in the same numbered room. Landing is at a player entrance, which can be some distance from the monster. The list closes once the game reports arrival. If the route is unavailable or the game does not confirm the jump, the reason appears at the top of the list. Bookmarks check the saved cell and entrance and correct the pad at most once. You can cancel a pending jump from either map list. [Skua’s Auto and Jump controls](https://github.com/auqw/Skua/blob/master/usage.md) · [Grimlite Rev toolbar](https://auqw.github.io/d/guide.html)
 
-**Interface previews.** Compare the same iPhone game screen with Skills closed and open. The gallery also includes iPad, both map lists, the skill editors and running controls. Images come from simulators. The list and editor previews use sample data. [Menu closed](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.11-unstable/AQWorlds-Classic-1.1.11-Menu-closed.png) · [Skills open](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.11-unstable/AQWorlds-Classic-1.1.11-Menu-open.png) · [iPhone and iPad gallery (ZIP)](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.11-unstable/AQWorlds-Classic-1.1.11-UI.zip)
+**Interface preview.** [Open Skills on iPhone](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.12-unstable/AQWorlds-Classic-1.1.12-Menu-open.png). The [iPhone simulator](https://github.com/krittayot611/aqworlds-classic-ios/actions/runs/46892162195) passed the travel checks with sample data. The iPad run, physical devices and live server travel still need verification.
 
 <details>
 <summary>Version history and earlier downloads</summary>
@@ -48,6 +48,7 @@ Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. In Unstable 
 | [1.1.9](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.9-unstable) | — | Reset on target change, cooldown wait limit, per-skill delay, named aura stack counts and bookmark pad correction |
 | [1.1.10](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.10-unstable) | — | Compact right-side tools, a fixed game view, same-room mob jumps and more reliable bookmark arrivals |
 | [1.1.11](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.11-unstable) | — | Centered right-side controls and travel-only Mobs jumps |
+| [1.1.12](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.12-unstable) | — | Edge-to-edge background, matching panel fades and Mobs jumps to unvisited cells |
 
 </details>
 
