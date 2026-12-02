@@ -137,7 +137,10 @@ static NSString *milliseconds(NSInteger value) {
 - (void)setFeedback:(NSString *)text {
     if ([_feedback isEqual:text] || (!_feedback && !text)) return;
     _feedback = [text copy];
-    if (self.isViewLoaded) [self.tableView reloadData];
+    if (self.isViewLoaded) {
+        [self.tableView reloadData];
+        if (text.length) [self.tableView setContentOffset:CGPointMake(0,-self.tableView.adjustedContentInset.top) animated:NO];
+    }
 }
 - (void)setCancelJump:(void (^)(void))action {
     _cancelJump = [action copy];
@@ -156,9 +159,11 @@ static NSString *milliseconds(NSInteger value) {
 }
 - (void)stopJump:(id)sender { if (self.cancelJump) self.cancelJump(); }
 - (void)rescan:(id)sender { if (self.refreshList) self.refreshList(); }
-- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section { return self.listContext; }
+- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+    return self.feedback.length ? self.feedback : self.listContext;
+}
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    if (self.feedback.length) return self.feedback;
+    if (self.feedback.length) return nil;
     if (self.removeItem && self.rows.count) return @"Tap a bookmark to warp. Swipe left to delete.";
     if (![self.title isEqual:@"Mobs"] || self.visibleRows.count) return nil;
     return self.rows.count ? @"No monsters match your search." : @"No monsters are listed on this map.";

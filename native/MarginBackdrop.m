@@ -8,15 +8,18 @@
 // It never changes the AIR view, game transforms, Stage coordinates or hit tests.
 @interface AQWMarginBackdrop : UIView
 @property(nonatomic, strong) UIImage *texture;
+@property(nonatomic, weak) UIView *game;
+@property(nonatomic) CGRect lastCanvas;
 - (CGRect)gameRect;
 @end
 
 @implementation AQWMarginBackdrop
 - (CGRect)gameRect {
-    CGFloat scale = MIN(self.bounds.size.width / 960.0, self.bounds.size.height / 550.0);
-    CGSize game = CGSizeMake(960.0 * scale, 550.0 * scale);
-    return CGRectMake((self.bounds.size.width - game.width) / 2.0,
-                      (self.bounds.size.height - game.height) / 2.0, game.width, game.height);
+    CGRect bounds = self.game.bounds;
+    CGFloat scale = MIN(bounds.size.width / 960.0, bounds.size.height / 550.0);
+    CGFloat width = 960 * scale, height = 550 * scale;
+    CGRect canvas = CGRectMake(CGRectGetMidX(bounds)-width/2, CGRectGetMidY(bounds)-height/2, width, height);
+    return [self.game convertRect:canvas toView:self];
 }
 - (void)layoutSubviews { [super layoutSubviews]; [self setNeedsDisplay]; }
 - (void)drawRect:(CGRect)rect {
@@ -39,6 +42,23 @@
 
 static AQWMarginBackdrop *backdrop;
 
+// Keep the texture in window coordinates even when a narrow display needs a
+// smaller AIR canvas. Position it between the game and the tool rail.
+void AQWLayoutMargins(UIView *game) {
+    UIView *container = game.superview;
+    if (!container || backdrop.game != game) return;
+    NSArray<UIView *> *siblings = container.subviews;
+    NSUInteger next = [siblings indexOfObjectIdenticalTo:game]+1;
+    if (next >= siblings.count || siblings[next] != backdrop)
+        [container insertSubview:backdrop aboveSubview:game];
+    if (!CGRectEqualToRect(backdrop.frame,container.bounds)) backdrop.frame = container.bounds;
+    CGRect canvas = backdrop.gameRect;
+    if (!CGRectEqualToRect(backdrop.lastCanvas,canvas)) {
+        backdrop.lastCanvas = canvas;
+        [backdrop setNeedsDisplay];
+    }
+}
+
 UIWindow *AQWGameWindow(void) {
     UIApplication *application = UIApplication.sharedApplication;
     if (@available(iOS 13.0, *)) {
@@ -56,6 +76,12 @@ UIWindow *AQWGameWindow(void) {
 
 static BOOL AQWVerifyClipping(UIImage *texture, CGSize size) {
     AQWMarginBackdrop *test = [[AQWMarginBackdrop alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    UIView *container = [[UIView alloc] initWithFrame:test.bounds];
+    UIView *surface = [[UIView alloc] initWithFrame:test.bounds];
+    [container addSubview:surface];
+    [container addSubview:test];
+    surface.transform = CGAffineTransformMakeScale(.94,.94);
+    test.game = surface;
     test.texture = texture;
     UIGraphicsBeginImageContextWithOptions(size, NO, 1.0);
     [test drawRect:test.bounds];
@@ -72,7 +98,8 @@ static BOOL AQWVerifyClipping(UIImage *texture, CGSize size) {
     CGRect game = [test gameRect];
     size_t x = game.origin.x > 1 ? (size_t)(game.origin.x / 2) : width / 2;
     size_t y = game.origin.x > 1 ? height / 2 : (size_t)(game.origin.y / 2);
-    BOOL valid = pixels[(y * width + x) * 4 + 3] > 0 &&
+    BOOL valid = pixels[3] > 0 && pixels[(width*height-1)*4+3] > 0 &&
+        pixels[(y * width + x) * 4 + 3] > 0 &&
         pixels[((height / 2) * width + width / 2) * 4 + 3] == 0 &&
         fabs(game.size.width / game.size.height - 960.0 / 550.0) < 0.001;
     CGContextRelease(context); CGColorSpaceRelease(color); free(pixels);
@@ -87,7 +114,7 @@ static FREObject AQWShowMargins(FREContext context, void *data, uint32_t argc, F
         UIView *host = AQWGameWindow().rootViewController.view;
         NSString *path = [NSBundle.mainBundle pathForResource:@"Background" ofType:@"jpg"];
         UIImage *image = path ? [UIImage imageWithContentsOfFile:path] : nil;
-        if (!host || !image) return;
+        if (!host.superview || !image) return;
         if (!backdrop) {
             backdrop = [[AQWMarginBackdrop alloc] initWithFrame:host.bounds];
             backdrop.opaque = NO;
@@ -101,12 +128,8 @@ static FREObject AQWShowMargins(FREContext context, void *data, uint32_t argc, F
             result = @"clipping check failed"; return;
         }
         backdrop.texture = image;
-        backdrop.frame = host.bounds;
-        if (backdrop.superview != host) { [backdrop removeFromSuperview]; [host addSubview:backdrop]; }
-        [host bringSubviewToFront:backdrop];
-        for (UIView *view in host.subviews) {
-            if ([view isKindOfClass:AQWBotDrawer.class]) { [host insertSubview:backdrop belowSubview:view]; break; }
-        }
+        backdrop.game = host;
+        AQWLayoutMargins(host);
         [backdrop setNeedsDisplay];
         CGRect game = [backdrop gameRect];
         result = [NSString stringWithFormat:@"active; view=%.1fx%.1f; game=%.1f,%.1f,%.1f,%.1f; input=disabled",

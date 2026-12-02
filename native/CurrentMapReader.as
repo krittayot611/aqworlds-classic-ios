@@ -113,6 +113,9 @@ package {
                 if (request.action == "mobs" || request.action == "marks") {
                     context.call("updateTools","destinations",JSON.stringify({mode:request.action,session:request.session,
                         rows:[],problem:"Enter a map and refresh this list."}),false);
+                } else if (request.action == "travel") {
+                    navigator.cancel();
+                    travelState("Map changed. Refresh the list.",true);
                 } else context.call("updateTools","notice","Enter a map and try again.",false);
                 return;
             }

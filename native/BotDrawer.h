@@ -1,5 +1,7 @@
 #import <UIKit/UIKit.h>
 
+FOUNDATION_EXPORT void AQWLayoutMargins(UIView *game);
+
 typedef void (^AQWBotCommand)(NSDictionary *request);
 
 @interface AQWBotDrawer : UIView

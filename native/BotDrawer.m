@@ -36,6 +36,16 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
     return view;
 }
 
+static void revealPanel(UIView *panel) {
+    if (!UIView.areAnimationsEnabled || UIAccessibilityIsReduceMotionEnabled()) return;
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0;
+    fade.toValue = @1;
+    fade.duration = .18;
+    fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [panel.layer addAnimation:fade forKey:@"aqw.panel.open"];
+}
+
 @interface AQWBotDrawer () <UIPopoverPresentationControllerDelegate>
 @property(nonatomic, copy) AQWBotCommand command;
 @property(nonatomic) BOOL expanded, running, pending, autoTarget, pickingClass, travelPending;
@@ -61,9 +71,11 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
 @interface AQWMapControlFixture : AQWBotDrawer
 @property(nonatomic,strong) AQWChoiceList *captured;
 @property(nonatomic) UIEdgeInsets testInsets;
+@property(nonatomic) BOOL testCameraOnLeft;
 @end
 @implementation AQWMapControlFixture
 - (UIEdgeInsets)safeAreaInsets { return self.testInsets; }
+- (BOOL)cameraOnLeft { return self.testCameraOnLeft; }
 - (void)presentTool:(UIViewController *)page {
     if (![page isKindOfClass:UINavigationController.class]) return;
     UINavigationController *nav = (UINavigationController *)page;
@@ -266,9 +278,38 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
     [self layoutIfNeeded];
 }
 - (void)removeFromSuperview {
-    if (self.gameSurface) self.gameSurface.transform=self.originalTransform;
+    if (self.gameSurface) {
+        self.gameSurface.transform = self.originalTransform;
+        AQWLayoutMargins(self.gameSurface);
+    }
     self.gameSurface=nil;
     [super removeFromSuperview];
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    NSNotificationCenter *events = NSNotificationCenter.defaultCenter;
+    [events removeObserver:self name:UIDeviceOrientationDidChangeNotification object:nil];
+    if (self.window)
+        [events addObserver:self selector:@selector(deviceRotated:) name:UIDeviceOrientationDidChangeNotification object:nil];
+}
+- (void)deviceRotated:(NSNotification *)note {
+    [self setNeedsLayout];
+    __weak AQWBotDrawer *drawer = self;
+    // Rotating between landscapes can leave the bounds and both insets unchanged.
+    [self.window.rootViewController.transitionCoordinator animateAlongsideTransition:nil
+        completion:^(id<UIViewControllerTransitionCoordinatorContext> context){ [drawer setNeedsLayout]; }];
+}
+- (BOOL)cameraOnLeft {
+    if (self.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return NO;
+    UIInterfaceOrientation orientation;
+    if (@available(iOS 13.0,*)) orientation = self.window.windowScene.interfaceOrientation;
+    else orientation = UIApplication.sharedApplication.statusBarOrientation;
+    return orientation == UIInterfaceOrientationLandscapeRight;
+}
+- (CGFloat)rightGutterEdge {
+    // Mirrored landscape insets include the camera on both ends. At mid-height
+    // the opposite end can use the entire margin between the canvas and bezel.
+    return CGRectGetMaxX(self.bounds) - (self.cameraOnLeft ? 0 : self.safeAreaInsets.right);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -276,23 +317,23 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
     if (CGRectIsEmpty(safe)) return;
     CGFloat width = CGRectGetWidth(self.bounds), height = CGRectGetHeight(self.bounds);
     CGFloat scale = MIN(width/960.,height/550.);
-    CGFloat right = CGRectGetMaxX(safe)-2, top = CGRectGetMinY(safe)+2, bottom = CGRectGetMaxY(safe)-2;
+    CGFloat right = self.rightGutterEdge, top = CGRectGetMinY(safe)+2, bottom = CGRectGetMaxY(safe)-2;
     CGFloat sideSpace = right - (width+960.*scale)/2;
     CGFloat topSpace = (height-550.*scale)/2 - top;
     CGFloat bottomSpace = bottom - (height+550.*scale)/2;
     // Use an existing letterbox first. Only a screen with no safe gutter needs
     // two equal side margins. Opening an overlay never changes this geometry.
     BOOL horizontal = sideSpace < 50 && MAX(topSpace,bottomSpace) >= 50;
-    CGFloat tileWidth = horizontal ? 52 : MAX(44,MIN(52,sideSpace-6));
+    CGFloat tileWidth = horizontal ? 52 : MAX(44,MIN(52,sideSpace-20));
     CGFloat dockWidth = horizontal ? 3*tileWidth+8 : tileWidth+4;
     CGFloat dockHeight = horizontal ? 48 : 140;
     BOOL atBottom = horizontal && topSpace < 50;
-    // Reserve only the existing minimum margin, then center the whole group in it.
-    CGFloat fit = horizontal ? scale : MIN(scale,2*MAX(1,right-dockWidth-2-width/2)/960.);
+    // Keep at least eight points clear on either side of the vertical rail.
+    CGFloat fit = horizontal ? scale : MIN(scale,2*MAX(1,right-dockWidth-16-width/2)/960.);
     CGFloat gameRight = (width+960.*fit)/2;
     CGFloat gameTop = (height-550.*fit)/2, gameBottom = height-gameTop;
-    CGFloat dockX = (gameRight+CGRectGetMaxX(safe)-dockWidth)/2;
-    CGFloat dockY = CGRectGetMidY(safe)-dockHeight/2;
+    CGFloat dockX = (gameRight+right-dockWidth)/2;
+    CGFloat dockY = MIN(MAX((height-dockHeight)/2,CGRectGetMinY(safe)),CGRectGetMaxY(safe)-dockHeight);
     if (horizontal) {
         dockX = CGRectGetMaxX(safe)-12-dockWidth;
         CGFloat bandMiddle = atBottom ? (gameBottom+CGRectGetMaxY(safe))/2 : (CGRectGetMinY(safe)+gameTop)/2;
@@ -318,7 +359,9 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
     if (game && !CGRectIsEmpty(game.bounds)) {
         CGFloat original = MIN(CGRectGetWidth(game.bounds)/960.,CGRectGetHeight(game.bounds)/550.);
         CGFloat factor = MIN(1.,fit/original);
-        game.transform = CGAffineTransformScale(self.originalTransform,factor,factor);
+        CGAffineTransform transform = CGAffineTransformScale(self.originalTransform,factor,factor);
+        if (!CGAffineTransformEqualToTransform(transform,game.transform)) game.transform = transform;
+        AQWLayoutMargins(game);
     }
 }
 
@@ -334,10 +377,7 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
     if (expanded && changed) {
         self.command(@{@"action":@"bag"});
         self.requestedMapTool = nil;
-        if (!UIAccessibilityIsReduceMotionEnabled()) {
-            self.card.alpha = .25;
-            [UIView animateWithDuration:.16 animations:^{ self.card.alpha = 1; }];
-        }
+        revealPanel(self.card);
     }
     if (changed && self.window)
         UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,expanded ? self.chooseClass : self.handle);
@@ -393,7 +433,11 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
         pop.backgroundColor = AQWCharcoal(); pop.delegate = self;
     }
     self.modal = vc;
-    [host presentViewController:vc animated:YES completion:nil];
+    BOOL mapPanel = self.mapList && [vc isKindOfClass:UINavigationController.class] &&
+        ((UINavigationController *)vc).topViewController == self.mapList;
+    [host presentViewController:vc animated:!mapPanel completion:^{
+        if (mapPanel) revealPanel(vc.presentationController.presentedView ?: vc.view);
+    }];
 }
 - (UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller {
     return UIModalPresentationNone;
@@ -482,8 +526,8 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
 - (void)marksTapped:(id)sender { [self requestMapTool:@"marks"]; }
 - (void)showTravel:(NSString *)problem active:(BOOL)active {
     AQWChoiceList *chosen = self.pendingJumpList;
-    self.pendingJumpList = nil;
-    if (!problem.length && chosen.navigationController.presentingViewController)
+    if (!active) self.pendingJumpList = nil;
+    if (!active && !problem.length && chosen.navigationController.presentingViewController)
         [chosen.navigationController dismissViewControllerAnimated:YES completion:nil];
     self.travelPending = active;
     if (active) { self.feedbackTool=nil; self.mapFeedback=nil; }
@@ -503,7 +547,10 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
     if (!list) return;
     list.feedback = [self.requestedMapTool isEqual:self.feedbackTool] ? self.mapFeedback : nil;
     __weak AQWBotDrawer *drawer=self;
-    if (self.travelPending) list.cancelJump = ^{ drawer.command(@{@"action":@"cancelTravel"}); };
+    if (self.travelPending) list.cancelJump = ^{
+        drawer.pendingJumpList = nil;
+        drawer.command(@{@"action":@"cancelTravel"});
+    };
     else list.cancelJump = nil;
 }
 - (void)showDestinations:(NSDictionary *)panel {
@@ -546,7 +593,7 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
         rows.count == 1 ? @"spawn" : @"spawns"];
     void (^choose)(NSString *) = ^(NSString *choice) {
         if (![session isEqual:self.session]) return;
-        if (self.pendingJumpList) return;
+        if (self.pendingJumpList || self.travelPending) return;
         self.travelTool = mobs ? @"mobs" : @"marks"; self.mapFeedback=nil; self.feedbackTool=nil;
         if ([choice isEqual:@"save"]) {
             self.command(@{@"action":@"saveMark",@"session":session}); return;
@@ -793,12 +840,13 @@ static BOOL checkStepEditing(void) {
     NSDictionary *a = @{@"id":@"10",@"name":@"Healer"}, *b = @{@"id":@"20",@"name":@"Mage"};
     for (NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(960,393)],
                             [NSValue valueWithCGSize:CGSizeMake(852,393)],
+                            [NSValue valueWithCGSize:CGSizeMake(932,430)],
                             [NSValue valueWithCGSize:CGSizeMake(568,320)],
                             [NSValue valueWithCGSize:CGSizeMake(1024,768)]]) {
         __block NSDictionary *last;
         AQWMapControlFixture *view = [[AQWMapControlFixture alloc] initWithFrame:(CGRect){CGPointZero,size.CGSizeValue}
             command:^(NSDictionary *request){ last=request; }];
-        if (size.CGSizeValue.width == 852) view.testInsets = UIEdgeInsetsMake(0,47,21,47);
+        if (size.CGSizeValue.width == 852 || size.CGSizeValue.width == 932) view.testInsets = UIEdgeInsetsMake(0,59,21,59);
         UIView *container=[[UIView alloc] initWithFrame:view.bounds];
         UIView *surface=[[UIView alloc] initWithFrame:view.bounds];
         [container addSubview:surface];
@@ -806,6 +854,14 @@ static BOOL checkStepEditing(void) {
         CGRect bounds=surface.bounds;
         CGFloat fit=MIN(bounds.size.width/960.,bounds.size.height/550.);
         CGRect canvas=CGRectMake((bounds.size.width-960.*fit)/2,(bounds.size.height-550.*fit)/2,960.*fit,550.*fit);
+        if (view.testInsets.right) {
+            if (CGRectGetMaxX(view.dock.frame) > CGRectGetMaxX(view.bounds)-view.testInsets.right ||
+                CGRectGetMinX(view.dock.frame)-CGRectGetMaxX([surface convertRect:canvas toView:view]) < 7.75)
+                return controlCheckFailed(__LINE__);
+            view.testCameraOnLeft = YES;
+            [view setNeedsLayout]; [view layoutIfNeeded];
+            if (!CGAffineTransformIsIdentity(surface.transform)) return controlCheckFailed(__LINE__);
+        }
         CGRect visible=[surface convertRect:canvas toView:view];
         if (CGRectIntersectsRect(visible,view.dock.frame) || !CGRectContainsRect(CGRectInset(view.bounds,-.25,-.25),visible) ||
             fabs(CGRectGetMidX(visible)-CGRectGetMidX(view.bounds))>.25 || fabs(CGRectGetMidY(visible)-CGRectGetMidY(view.bounds))>.25 ||
@@ -835,8 +891,8 @@ static BOOL checkStepEditing(void) {
             !CGSizeEqualToSize(view.handle.frame.size,middle.size) || !CGSizeEqualToSize(view.bookmarkButton.frame.size,middle.size))
             return controlCheckFailed(__LINE__);
         if (CGRectGetHeight(rail)>CGRectGetWidth(rail)) {
-            if (fabs(CGRectGetMidY(rail)-CGRectGetMidY(safe)) > .25 ||
-                fabs((CGRectGetMinX(rail)-CGRectGetMaxX(visible))-(CGRectGetMaxX(safe)-CGRectGetMaxX(rail))) > .25)
+            if (fabs(CGRectGetMidY(rail)-CGRectGetMidY(view.bounds)) > .25 || CGRectGetMinX(rail)-CGRectGetMaxX(visible) < 7.75 ||
+                fabs((CGRectGetMinX(rail)-CGRectGetMaxX(visible))-(view.rightGutterEdge-CGRectGetMaxX(rail))) > .25)
                 return controlCheckFailed(__LINE__);
         } else {
             BOOL above = CGRectGetMaxY(rail)<=CGRectGetMinY(visible);
@@ -846,10 +902,12 @@ static BOOL checkStepEditing(void) {
                 fabs(CGRectGetMaxX(safe)-CGRectGetMaxX(rail)-12) > .25)
                 return controlCheckFailed(__LINE__);
         }
+        CGRect dockSafe = safe;
+        dockSafe.size.width = view.rightGutterEdge-CGRectGetMinX(safe);
         for (UIButton *item in @[view.handle,view.mobsButton,view.bookmarkButton]) {
             CGRect f=item.frame;
             if (item.superview != view || item.hidden || CGRectGetWidth(f)<44 || CGRectGetHeight(f)<44 ||
-                !CGRectContainsRect(safe,f) || [view hitTest:CGPointMake(CGRectGetMidX(f),CGRectGetMidY(f)) withEvent:nil]!=item) return controlCheckFailed(__LINE__);
+                !CGRectContainsRect(dockSafe,f) || [view hitTest:CGPointMake(CGRectGetMidX(f),CGRectGetMidY(f)) withEvent:nil]!=item) return controlCheckFailed(__LINE__);
         }
         [view.mobsButton sendActionsForControlEvents:UIControlEventTouchUpInside];
         if (view.expanded || ![last[@"action"] isEqual:@"mobs"]) return controlCheckFailed(__LINE__);
@@ -864,7 +922,10 @@ static BOOL checkStepEditing(void) {
         [list tableView:list.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
         if (![last[@"action"] isEqual:@"travel"] || ![last[@"mob"] isEqual:@"42"] ||
             ![last[@"dest"] isEqual:@{@"area":mark[@"area"],@"cell":@"r7"}] || ![last[@"session"] isEqual:@3]) return controlCheckFailed(__LINE__);
+        [view showTravel:@"" active:YES];
+        if (view.pendingJumpList != list || !list.cancelJump || list.feedback.length) return controlCheckFailed(__LINE__);
         [view showTravel:@"No direct jump from here." active:NO];
+        if (![[list tableView:list.tableView titleForHeaderInSection:0] containsString:@"No direct jump"]) return controlCheckFailed(__LINE__);
         if (view.pendingJumpList || ![list.feedback isEqual:@"No direct jump from here."]) return controlCheckFailed(__LINE__);
         view.mapFeedback=nil;
         [view showDestinations:@{@"mode":@"mobs",@"session":@3,@"location":mark,@"rows":@[]}];

@@ -67,30 +67,62 @@ package {
                 seenPads = {}; seenWorld = w; seenConnection = sfc; seenUser = user;
                 seenArea = here ? here.area : null;
             }
-            if (here && here.pad) seenPads["#"+here.cell] = here.pad;
+            if (here && here.pad) seenPads["#"+String(here.cell).toLowerCase()] = here.pad;
         }
         private static function same(a:*, b:*):Boolean {
             return a != null && b != null && String(a).toLowerCase() == String(b).toLowerCase();
         }
 
-        // Use the map's own enabled travel control for a first visit. Its normal click handler
-        // retains character, quest and door checks that are specific to the current map.
-        private static function useMapExit(game:Object, cell:String, pad:String):Boolean {
-            for each (var exit:Object in SkillBag.field(game.world,"arrEvent")) {
+        // A listed monster may be several cells away. Resolve its real frame
+        // against the loaded map and use the game's own cell navigation.
+        private static function frameName(w:Object, wanted:String):String {
+            var labels:* = SkillBag.field(SkillBag.field(w,"map"),"currentLabels");
+            for each (var frame:Object in labels)
+                if (same(frame.name,wanted)) return frame.name;
+            return null;
+        }
+        private static function entrance(raw:String):String {
+            for each (var pad:String in ["Spawn","Center","Left","Right","Top","Bottom","Up","Down"])
+                if (same(pad,raw)) return pad;
+            return "";
+        }
+
+        // Prefer an authored travel control when one exists. A disabled,
+        // hidden, or redirected control must not fall through to a cell jump.
+        private function jump(game:Object):String {
+            var w:Object = game.world;
+            var cell:String = destination.cell;
+            var pad:String = destination.pad;
+            var hasExit:Boolean = false;
+            for each (var exit:Object in SkillBag.field(w,"arrEvent")) {
+                if (!same(SkillBag.field(exit,"tCell"),cell)) continue;
+                hasExit = true;
                 var control:InteractiveObject = exit as InteractiveObject;
-                if (!control || !control.mouseEnabled || SkillBag.field(exit,"enabled") === false ||
-                    !control.hasEventListener(MouseEvent.CLICK) || !same(SkillBag.field(exit,"tCell"),cell)) continue;
+                if (!control || SkillBag.field(exit,"enabled") === false) continue;
                 var area:* = SkillBag.field(exit,"tMap");
-                if (area && !same(area,game.world.strMapName) && !same(area,game.world.strAreaName)) continue;
-                var entry:* = SkillBag.field(exit,"tPad");
-                if (pad && entry && !same(entry,pad)) continue;
+                if (area && !same(area,w.strMapName) && !same(area,w.strAreaName)) continue;
                 var parent:DisplayObject = control;
                 while (parent && parent != game && parent.visible && parent.alpha > 0) parent = parent.parent;
                 if (parent !== game) continue;
-                control.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false));
-                return true;
+                if (control.hasEventListener(MouseEvent.CLICK)) {
+                    if (!control.mouseEnabled) continue;
+                    control.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false));
+                    return null;
+                }
+                if (SkillBag.field(w,"mapEventTrigger") is Function) {
+                    w.mapEventTrigger(control);
+                    return null;
+                }
             }
-            return false;
+            if (hasExit) return finish("This map entrance is unavailable.");
+            var known:String = seenPads["#"+cell.toLowerCase()];
+            var label:String = frameName(w,cell);
+            if ((!known && (!mobJump || !label)) || !(SkillBag.field(w,"moveToCell") is Function))
+                return finish("No direct jump is available to this cell.");
+            // Monster markers are not necessarily player entrances.
+            if (mobJump) pad = entrance(pad) || known || "Left";
+            w.moveToCell(label || cell,pad,false);
+            return null;
         }
 
         // Return a message only when the choice needs the player's attention.
@@ -124,11 +156,7 @@ package {
                 return null;
             }
             if (same(here.cell,dest.cell)) return observe(game,now);
-            if (useMapExit(game,dest.cell,mob ? "" : dest.pad)) return null;
-            if (!seenPads["#"+dest.cell] || !(SkillBag.field(w,"moveToCell") is Function))
-                return finish("No direct jump is available to this cell from here.");
-            w.moveToCell(dest.cell,dest.pad || seenPads["#"+dest.cell],false);
-            return null;
+            return jump(game);
         }
 
         public function observe(game:Object, now:int):String {
