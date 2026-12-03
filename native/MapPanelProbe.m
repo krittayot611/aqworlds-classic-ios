@@ -28,6 +28,12 @@ void AQWLayoutMargins(UIView *game) {} // This host has no AIR canvas.
     }];
     [self.view addSubview:self.drawer];
     [self.drawer showBag:@{@"session":@1, @"classes":@[]}];
+    self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(hostReady:)];
+    [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+- (void)hostReady:(CADisplayLink *)link {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || !self.view.window) return;
+    [link invalidate];
     dispatch_async(dispatch_get_main_queue(), ^{ [self openNextPanel]; });
 }
 - (void)openNextPanel {
@@ -42,7 +48,8 @@ void AQWLayoutMargins(UIView *game) {} // This host has no AIR canvas.
     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(sample:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     for (UIButton *button in self.drawer.subviews) {
-        if ([button isKindOfClass:UIButton.class] && [button.currentTitle isEqual:title]) {
+        if ([button isKindOfClass:UIButton.class] &&
+            ([button.currentTitle isEqual:title] || [button.configuration.title isEqual:title])) {
             [button sendActionsForControlEvents:UIControlEventTouchUpInside];
             break;
         }
@@ -51,6 +58,7 @@ void AQWLayoutMargins(UIView *game) {} // This host has no AIR canvas.
     [self.drawer showDestinations:self.response]; // A second response during opening.
 }
 - (void)sample:(CADisplayLink *)link {
+    if (!self.opened) self.opened = self.presentedViewController;
     UIPresentationController *presentation = self.opened.presentationController;
     UIView *surface = presentation.containerView;
     if (surface && [self.view isDescendantOfView:surface]) surface = presentation.presentedView;
@@ -71,10 +79,12 @@ void AQWLayoutMargins(UIView *game) {} // This host has no AIR canvas.
         if (sample.floatValue + .03 < previous) monotonic = NO;
         previous = sample.floatValue;
     }
-    BOOL passed = self.sawOpeningFade && monotonic && previous >= .99 &&
-        self.opened && self.presentedViewController == self.opened &&
-        ![surface.layer animationForKey:@"aqw.panel.open"];
-    [self.results addObject:@{@"panel":self.response[@"mode"], @"opacity":self.samples, @"passed":@(passed)}];
+    BOOL samePanel = self.opened && self.presentedViewController == self.opened;
+    BOOL replay = [surface.layer animationForKey:@"aqw.panel.open"] != nil;
+    BOOL passed = self.sawOpeningFade && monotonic && previous >= .99 && samePanel && !replay;
+    [self.results addObject:@{@"panel":self.response[@"mode"], @"opacity":self.samples, @"passed":@(passed),
+        @"sawFade":@(self.sawOpeningFade), @"samePanel":@(samePanel), @"replayedOnRefresh":@(replay),
+        @"reduceMotion":@(UIAccessibilityIsReduceMotionEnabled())}];
     if (!passed || self.results.count == 4) {
         NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
         NSData *data = [NSJSONSerialization dataWithJSONObject:self.results options:0 error:NULL];
