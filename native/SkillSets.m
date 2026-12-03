@@ -38,6 +38,33 @@ static NSString *const storage = @"aqw.skillSets.v1";
 - (NSDictionary *)record:(NSString *)classID {
     return classID.length ? [self.defaults dictionaryForKey:storage][classID] : nil;
 }
+- (NSArray<NSDictionary *> *)classesForBag:(NSArray<NSDictionary *> *)bag {
+    NSDictionary *records = [self.defaults dictionaryForKey:storage];
+    NSMutableDictionary *renamed = nil;
+    NSMutableSet *owned = [NSMutableSet set];
+    for (NSDictionary *item in bag) {
+        NSString *key = item[@"id"], *name = item[@"name"];
+        [owned addObject:key];
+        NSDictionary *record = records[key];
+        if ([record[@"sets"] count] && name.length && ![name isEqual:record[@"className"]]) {
+            if (!renamed) renamed = [records mutableCopy];
+            NSMutableDictionary *updated = [record mutableCopy];
+            updated[@"className"] = name;
+            renamed[key] = updated;
+        }
+    }
+    if (renamed) [self.defaults setObject:renamed forKey:storage];
+    NSMutableArray *saved = [NSMutableArray array];
+    for (NSString *key in records) {
+        NSDictionary *record = records[key];
+        if ([owned containsObject:key] || ![record[@"sets"] count]) continue;
+        NSString *name = record[@"className"] ?: [NSString stringWithFormat:@"Class #%@",key];
+        [saved addObject:@{@"id":key, @"name":name, @"detail":@"Saved on this device"}];
+    }
+    [saved sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"name" ascending:YES selector:@selector(localizedStandardCompare:)],
+                                  [NSSortDescriptor sortDescriptorWithKey:@"id" ascending:YES]]];
+    return [bag arrayByAddingObjectsFromArray:saved];
+}
 - (NSArray<NSDictionary *> *)setsFor:(NSString *)classID {
     return [self record:classID][@"sets"] ?: @[];
 }
@@ -50,7 +77,10 @@ static NSString *const storage = @"aqw.skillSets.v1";
 - (void)write:(NSArray *)sets selected:(NSString *)selected forClass:(NSString *)classID {
     if (!classID.length) return;
     NSMutableDictionary *all = [[self.defaults dictionaryForKey:storage] mutableCopy] ?: [NSMutableDictionary new];
-    all[classID] = @{@"sets":sets, @"selected":selected ?: @""};
+    NSMutableDictionary *record = [all[classID] mutableCopy] ?: [NSMutableDictionary dictionary];
+    record[@"sets"] = sets;
+    record[@"selected"] = selected ?: @"";
+    all[classID] = record;
     [self.defaults setObject:all forKey:storage];
 }
 - (void)select:(NSString *)setID forClass:(NSString *)classID {

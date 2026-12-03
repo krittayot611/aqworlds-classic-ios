@@ -6,6 +6,7 @@ FOUNDATION_EXPORT NSString *AQWStepSummary(NSDictionary *step);
 
 @interface AQWSkillSets : NSObject
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults;
+- (NSArray<NSDictionary *> *)classesForBag:(NSArray<NSDictionary *> *)bag;
 - (NSArray<NSDictionary *> *)setsFor:(NSString *)classID;
 - (NSDictionary *)selectedFor:(NSString *)classID;
 - (void)select:(NSString *)setID forClass:(NSString *)classID;

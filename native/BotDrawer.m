@@ -73,7 +73,7 @@ static void revealPanel(UIView *panel) {
 @property(nonatomic) BOOL expanded, running, pending, autoTarget, pickingClass, travelPending;
 @property(nonatomic,strong) AQWSkillSets *sets;
 @property(nonatomic,strong) NSUserDefaults *preferences;
-@property(nonatomic,strong) NSArray<NSDictionary *> *classes;
+@property(nonatomic,strong) NSArray<NSDictionary *> *classes, *skillClasses;
 @property(nonatomic,copy) NSString *classID, *equipped;
 @property(nonatomic,strong) NSNumber *session;
 @property(nonatomic,weak) UIViewController *modal;
@@ -116,6 +116,8 @@ static void revealPanel(UIView *panel) {
     self.autoTarget = [prefs boolForKey:@"aqw.rotation.auto"];
     self.sets = [[AQWSkillSets alloc] initWithDefaults:prefs];
     self.classes = @[];
+    self.skillClasses = [self.sets classesForBag:self.classes];
+    self.classID = self.skillClasses.firstObject[@"id"];
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.backgroundColor = UIColor.clearColor;
     self.handle = button(@"Skills", @"Open skill automation", self, @selector(toggle:));
@@ -195,7 +197,7 @@ static void revealPanel(UIView *panel) {
     UIStackView *targetRow = stack(self.targets, YES, 6);
     targetRow.distribution = UIStackViewDistributionFillEqually;
 
-    self.chooseClass = button(@"Choose class", @"Choose bag class", self, @selector(classTapped:));
+    self.chooseClass = button(@"Choose class", @"Choose class", self, @selector(classTapped:));
     self.chooseSet = button(@"Choose set", @"Choose saved skill set", self, @selector(setTapped:));
     for (UIButton *b in @[self.chooseClass,self.chooseSet]) {
         b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
@@ -243,8 +245,9 @@ static void revealPanel(UIView *panel) {
     BOOL configurable = !self.running && !self.pending;
     self.card.hidden = !self.expanded;
     NSDictionary *profile = [self.sets selectedFor:self.classID];
-    NSString *name = [self className:self.classID];
-    BOOL canStart = name.length && profile && self.session;
+    NSString *name = [self displayNameForClass:self.classID];
+    BOOL owned = [self className:self.classID] != nil;
+    BOOL canStart = owned && profile && self.session;
     self.handle.accessibilityLabel = self.expanded ? @"Close skill automation" : @"Open skill automation";
     self.handle.accessibilityValue = self.running ? @"Running" : @"Stopped";
     self.handle.accessibilityTraits = UIAccessibilityTraitButton | (self.expanded ? UIAccessibilityTraitSelected : 0);
@@ -260,17 +263,18 @@ static void revealPanel(UIView *panel) {
         [b setTitleColor:active ? AQWCharcoal() : AQWSecondary() forState:UIControlStateNormal];
         b.accessibilityTraits = UIAccessibilityTraitButton | (active ? UIAccessibilityTraitSelected : 0);
     }
-    [self.chooseClass setTitle:name.length ? [name stringByAppendingString:@"  ▾"] : @"No bag classes" forState:UIControlStateNormal];
+    [self.chooseClass setTitle:name.length ? [name stringByAppendingString:@"  ▾"] : @"No classes" forState:UIControlStateNormal];
     self.chooseClass.accessibilityValue = name;
     [self.chooseSet setTitle:profile ? [profile[@"name"] stringByAppendingString:@"  ▾"] : @"No saved sets" forState:UIControlStateNormal];
     self.chooseSet.accessibilityValue = profile[@"name"];
-    self.chooseClass.enabled = configurable && self.classes.count > 0;
+    self.chooseClass.enabled = configurable && self.skillClasses.count > 0;
     self.chooseSet.enabled = configurable && profile;
-    self.addSet.enabled = configurable && self.classes.count > 0;
-    self.setActions.hidden = self.classes.count == 0 || self.running;
+    self.addSet.enabled = configurable && self.skillClasses.count > 0;
+    self.setActions.hidden = self.skillClasses.count == 0 || self.running;
     self.editSet.enabled = self.deleteSet.enabled = configurable && profile;
     for (UIButton *b in @[self.chooseClass,self.chooseSet,self.addSet,self.editSet,self.deleteSet]) b.alpha = b.enabled ? 1 : .48;
     NSString *verb = self.running ? @"Stop" : [self.classID isEqual:self.equipped] || !name ? @"Start" : @"Equip & start";
+    if (!self.running && name && !owned) verb = @"Class not in bag";
     NSString *symbol = self.running ? @"■" : @"▶";
     NSString *buttonTitle = self.pending ? @"One moment…" : [NSString stringWithFormat:@"%@  %@",symbol,verb];
     [self.run setTitle:buttonTitle forState:UIControlStateNormal];
@@ -415,11 +419,23 @@ static void revealPanel(UIView *panel) {
     for (NSDictionary *entry in self.classes) if ([entry[@"id"] isEqual:key]) return entry[@"name"];
     return nil;
 }
+- (NSString *)displayNameForClass:(NSString *)key {
+    for (NSDictionary *entry in self.skillClasses) if ([entry[@"id"] isEqual:key]) return entry[@"name"];
+    return nil;
+}
+- (NSString *)defaultClassID {
+    return [self className:self.equipped] ? self.equipped : self.skillClasses.firstObject[@"id"];
+}
+- (BOOL)isCurrentSession:(NSNumber *)session {
+    return self.session == session || [self.session isEqual:session];
+}
 - (void)showBag:(NSDictionary *)bag {
     if (![bag[@"classes"] isKindOfClass:NSArray.class] || ![bag[@"session"] isKindOfClass:NSNumber.class]) return;
     BOOL changed = ![self.session isEqual:bag[@"session"]];
     BOOL listChanged = ![self.classes isEqual:bag[@"classes"]];
     self.session = bag[@"session"]; self.classes = bag[@"classes"]; self.equipped = bag[@"equipped"];
+    if ([self className:self.equipped]) [self.sets migrateLegacyForEquipped:self.equipped];
+    self.skillClasses = [self.sets classesForBag:self.classes];
     for (NSDictionary *entry in self.classes) {
         NSArray *names = entry[@"skills"];
         if (names.count != 4) continue;
@@ -427,7 +443,7 @@ static void revealPanel(UIView *panel) {
         if (![names isEqual:[self.preferences arrayForKey:key]])
             [self.preferences setObject:names forKey:key];
     }
-    BOOL lost = ![self className:self.classID];
+    BOOL lost = ![self displayNameForClass:self.classID];
     if (changed || (!self.mapList && (lost || (listChanged && self.pickingClass)))) {
         if (self.modal.presentingViewController) [self.modal dismissViewControllerAnimated:NO completion:nil];
         self.modal = nil; self.mapList = nil; self.pickingClass = NO;
@@ -435,11 +451,10 @@ static void revealPanel(UIView *panel) {
     }
     if (changed) { self.mapFeedback=nil; self.feedbackTool=nil; self.travelTool=nil; self.pendingJumpList=nil; self.travelPending=NO; }
     if (changed || lost) {
-        self.classID = [self className:self.equipped] ? self.equipped : self.classes.firstObject[@"id"];
+        self.classID = [self defaultClassID];
         self.pending = NO;
-        self.stateLine.text = self.classes.count ? @"Choose a set or add one" : @"Enter a map to see your classes";
+        self.stateLine.text = self.skillClasses.count ? @"Sets shared on this device" : @"Enter a map to see your classes";
     }
-    if ([self className:self.equipped]) [self.sets migrateLegacyForEquipped:self.equipped];
     [self refresh];
 }
 - (void)presentTool:(UIViewController *)vc {
@@ -468,17 +483,17 @@ static void revealPanel(UIView *panel) {
     return [self adaptivePresentationStyleForPresentationController:controller];
 }
 - (void)pickClassThen:(void (^)(void))next {
-    if (self.running || self.pending || !self.classes.count) return;
+    if (self.running || self.pending || !self.skillClasses.count) return;
     NSNumber *session = self.session;
     NSMutableArray *rows = [NSMutableArray array];
-    for (NSDictionary *entry in self.classes) {
+    for (NSDictionary *entry in self.skillClasses) {
         NSMutableDictionary *r = [entry mutableCopy];
         if ([r[@"id"] isEqual:self.equipped]) r[@"detail"] = @"Equipped";
         [rows addObject:r];
     }
     self.pickingClass = YES;
-    AQWChoiceList *list = [[AQWChoiceList alloc] initWithTitle:@"Choose bag class" rows:rows selected:self.classID searchable:YES choose:^(NSString *key){
-        if (![self.session isEqual:session] || ![self className:key]) return;
+    AQWChoiceList *list = [[AQWChoiceList alloc] initWithTitle:@"Choose class" rows:rows selected:self.classID searchable:YES choose:^(NSString *key){
+        if (![self isCurrentSession:session] || ![self displayNameForClass:key]) return;
         self.pickingClass = NO; self.classID = key; self.stateLine.text = @"Ready"; [self refresh]; if (next) next();
     }];
     [self presentTool:AQWSkillNavigation(list)];
@@ -490,27 +505,24 @@ static void revealPanel(UIView *panel) {
     if (!sets.count) return;
     self.pickingClass = NO;
     AQWChoiceList *list = [[AQWChoiceList alloc] initWithTitle:@"Choose skill set" rows:sets selected:[self.sets selectedFor:key][@"id"] searchable:NO choose:^(NSString *setID){
-        if (![self.session isEqual:session] || ![self.classID isEqual:key]) return;
+        if (![self isCurrentSession:session] || ![self.classID isEqual:key]) return;
         [self.sets select:setID forClass:key]; [self refresh];
     }];
     [self presentTool:AQWSkillNavigation(list)];
 }
 - (NSArray *)selectedAbilityNames {
-    for (NSDictionary *entry in self.classes)
-        if ([entry[@"id"] isEqual:self.classID]) {
-            NSArray *live = entry[@"skills"];
-            NSString *key = [@"aqw.skills.names." stringByAppendingString:self.classID];
-            return live.count == 4 ? live : [self.preferences arrayForKey:key];
-        }
-    return nil;
+    if (!self.classID.length) return nil;
+    return [self.preferences arrayForKey:[@"aqw.skills.names." stringByAppendingString:self.classID]];
 }
 - (void)openEditor:(NSDictionary *)profile {
-    NSString *key = self.classID, *name = [self className:key]; NSNumber *session = self.session;
+    NSString *key = self.classID, *name = [self displayNameForClass:key]; NSNumber *session = self.session;
     if (!name || self.running || self.pending) return;
     self.pickingClass = NO;
     AQWSkillEditor *editor = [[AQWSkillEditor alloc] initForClass:name profile:profile saved:^(NSDictionary *value){
-        if (![self.session isEqual:session] || ![self className:key]) return;
-        [self.sets save:value forClass:key]; self.stateLine.text = @"Set saved on this device"; [self refresh];
+        if (![self isCurrentSession:session] || ![self displayNameForClass:key]) return;
+        [self.sets save:value forClass:key];
+        self.skillClasses = [self.sets classesForBag:self.classes];
+        self.stateLine.text = @"Set saved on this device"; [self refresh];
     }];
     editor.abilityNames = [self selectedAbilityNames];
     [self presentTool:AQWSkillNavigation(editor)];
@@ -518,15 +530,18 @@ static void revealPanel(UIView *panel) {
 - (void)addTapped:(id)sender { [self pickClassThen:^{ [self openEditor:nil]; }]; }
 - (void)editTapped:(id)sender { [self openEditor:[self.sets selectedFor:self.classID]]; }
 - (void)deleteTapped:(id)sender {
-    NSString *key = self.classID, *name = [self className:key]; NSNumber *session = self.session;
+    NSString *key = self.classID, *name = [self displayNameForClass:key]; NSNumber *session = self.session;
     NSDictionary *profile = [self.sets selectedFor:key];
     if (!profile || !name) return;
     NSString *msg = [NSString stringWithFormat:@"Remove “%@” for %@ from this device?",profile[@"name"],name];
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Delete skill set?" message:msg preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){
-        if (![self.session isEqual:session] || ![self className:key]) return;
-        [self.sets remove:profile[@"id"] forClass:key]; self.stateLine.text = @"Set deleted"; [self refresh];
+        if (![self isCurrentSession:session] || ![self displayNameForClass:key]) return;
+        [self.sets remove:profile[@"id"] forClass:key];
+        self.skillClasses = [self.sets classesForBag:self.classes];
+        if (![self displayNameForClass:self.classID]) self.classID = [self defaultClassID];
+        self.stateLine.text = @"Set deleted"; [self refresh];
     }]];
     self.pickingClass = NO; [self presentTool:a];
 }
@@ -582,7 +597,8 @@ static void revealPanel(UIView *panel) {
     NSUserDefaults *prefs = self.preferences;
     NSString *key = @"aqw.map.bookmarks";
     BOOL unavailable = [panel[@"problem"] length] > 0;
-    NSArray *entries = unavailable ? @[] : mobs ? panel[@"rows"] : [prefs arrayForKey:key] ?: @[];
+    NSArray *entries = mobs ? panel[@"rows"] : [prefs arrayForKey:key];
+    if (!entries || (mobs && unavailable)) entries = @[];
     if (unavailable) [self showNotice:panel[@"problem"]];
     if (here) [self showMap:here[@"area"]];
     BOOL marked = NO;
@@ -592,6 +608,7 @@ static void revealPanel(UIView *panel) {
             [entry[@"pad"] caseInsensitiveCompare:here[@"pad"]] == NSOrderedSame) { marked = YES; break; }
     }
     if ([panel[@"mode"] isEqual:@"saveMark"]) {
+        if (!here || unavailable) return;
         if (!marked) [prefs setObject:[entries arrayByAddingObject:here] forKey:key];
         [self showNotice:marked ? @"Location already marked" : @"Location marked on this device"];
         if (self.mapList.view.window && [self.requestedMapTool isEqual:@"marks"])
@@ -614,6 +631,7 @@ static void revealPanel(UIView *panel) {
         rows.count == 1 ? @"spawn" : @"spawns"];
     void (^choose)(NSString *) = ^(NSString *choice) {
         if (![session isEqual:self.session]) return;
+        if (unavailable) { [self showNotice:panel[@"problem"]]; return; }
         if (self.pendingJumpList || self.travelPending) return;
         self.travelTool = mobs ? @"mobs" : @"marks"; self.mapFeedback=nil; self.feedbackTool=nil;
         if ([choice isEqual:@"save"]) {
@@ -817,6 +835,7 @@ static BOOL checkStepEditing(void) {
         [sets setsFor:@"20"].count) return controlCheckFailed(__LINE__);
     NSDictionary *other = @{@"id":@"second",@"name":@"Boss",@"steps":@[AQWStep(@5)]};
     [sets save:other forClass:@"10"]; [sets select:@"legacy" forClass:@"10"];
+    if (![[sets classesForBag:@[]].firstObject[@"name"] isEqual:@"Class #10"]) return controlCheckFailed(__LINE__);
     if (![[sets selectedFor:@"10"][@"id"] isEqual:@"legacy"] || [sets setsFor:@"10"].count!=2) return controlCheckFailed(__LINE__);
     [sets remove:@"second" forClass:@"10"];
     if ([sets setsFor:@"10"].count!=1) return controlCheckFailed(__LINE__);
@@ -895,12 +914,32 @@ static BOOL checkStepEditing(void) {
         view.preferences = defaults;
         [view showBag:@{@"session":@1,@"classes":@[a],@"equipped":@"10"}];
         if (![view.classID isEqual:@"10"] || !view.run.enabled) return controlCheckFailed(__LINE__);
+        NSDictionary *mark = @{@"area":@"fixture-1234",@"cell":@"r1",@"pad":@"left"};
+        [view showDestinations:@{@"session":@1,@"mode":@"saveMark",@"location":mark}];
         [view showBag:@{@"session":@2,@"classes":@[b],@"equipped":@"20"}];
         if ([view className:@"10"] || ![view.classID isEqual:@"20"] || view.run.enabled) return controlCheckFailed(__LINE__);
+        [view.chooseClass sendActionsForControlEvents:UIControlEventTouchUpInside];
+        AQWChoiceList *shared = view.captured;
+        if ([shared tableView:shared.tableView numberOfRowsInSection:0] != 2 ||
+            ![[view displayNameForClass:@"10"] isEqual:@"Healer"]) return controlCheckFailed(__LINE__);
+        [shared tableView:shared.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+        if (![view.classID isEqual:@"10"] || !view.editSet.enabled || !view.deleteSet.enabled ||
+            view.run.enabled || ![[view.sets selectedFor:@"10"][@"steps"] isEqual:steps]) return controlCheckFailed(__LINE__);
+        [view.bookmarkButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [view showDestinations:@{@"session":@2,@"mode":@"marks",@"problem":@"Enter a map and refresh this list."}];
+        shared = view.captured;
+        if ([shared tableView:shared.tableView numberOfRowsInSection:0] != 1) return controlCheckFailed(__LINE__);
+        NSIndexPath *firstMark = [NSIndexPath indexPathForRow:0 inSection:0];
+        if (![[shared tableView:shared.tableView cellForRowAtIndexPath:firstMark].textLabel.text isEqual:mark[@"area"]])
+            return controlCheckFailed(__LINE__);
+        [shared tableView:shared.tableView didSelectRowAtIndexPath:firstMark];
+        if (![last[@"action"] isEqual:@"marks"]) return controlCheckFailed(__LINE__);
+        [view removeBookmark:mark];
         [view showBag:@{@"session":@3,@"classes":@[b,a],@"equipped":@"10"}];
+        if ([view.skillClasses count] != 2 || !view.run.enabled || [defaults arrayForKey:@"aqw.map.bookmarks"].count)
+            return controlCheckFailed(__LINE__);
         if (![AQWAbilityLabel(@[@"Blue Impact"],2) isEqual:@"1: Blue Impact"] ||
             ![AQWAbilityLabel(nil,5) hasPrefix:@"4:"] || ![AQWAbilityLabel(nil,0) length]) return controlCheckFailed(__LINE__);
-        NSDictionary *mark = @{@"area":@"fixture-1234",@"cell":@"r1",@"pad":@"left"};
         NSDictionary *secondMark = @{@"area":@"fixture-5678",@"cell":@"r1",@"pad":@"left"};
         for (NSDictionary *location in @[mark, mark, secondMark]) {
             [view showDestinations:@{@"session":@3,@"mode":@"saveMark",@"location":location}];
@@ -1012,7 +1051,7 @@ static BOOL checkStepEditing(void) {
         if (![last[@"action"] isEqual:@"stop"]) return controlCheckFailed(__LINE__);
         [view showState:@"Stopped" running:NO];
         [view showBag:@{@"session":@4,@"classes":@[],@"equipped":@""}];
-        if (view.run.enabled || view.chooseClass.enabled) return controlCheckFailed(__LINE__);
+        if (view.run.enabled || !view.chooseClass.enabled || !view.editSet.enabled) return controlCheckFailed(__LINE__);
         [view removeFromSuperview];
         if (!CGAffineTransformIsIdentity(surface.transform)) return controlCheckFailed(__LINE__);
     }

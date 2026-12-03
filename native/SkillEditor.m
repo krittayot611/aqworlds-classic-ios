@@ -122,7 +122,7 @@ static NSString *milliseconds(NSInteger value) {
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(close:)];
     [self updateMapButtons];
     if (self.searchable) {
-        UISearchBar *search = [UISearchBar new]; search.placeholder = [self.title isEqual:@"Mobs"] ? @"Search by monster or cell" : @"Search bag classes";
+        UISearchBar *search = [UISearchBar new]; search.placeholder = [self.title isEqual:@"Mobs"] ? @"Search by monster or cell" : @"Search classes";
         search.delegate = self; [search sizeToFit]; self.tableView.tableHeaderView = search;
         self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     }
