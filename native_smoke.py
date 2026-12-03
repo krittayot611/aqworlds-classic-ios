@@ -23,7 +23,8 @@ def map_observations(log, expected):
         raise RuntimeError(f'Incorrect map readings: live={live!r}, samples={samples!r}')
     return {'client_attached': True, 'client_map_at_startup': live[0], 'fixture_readings': samples,
             'bot_drawer_layout_and_controls': True, 'skill_rotation_fixture': True,
-            'account_bags_profile_storage_and_editor': True, 'conditional_skill_fixture': True,
+            'account_bags_profile_storage_and_editor': True, 'device_shared_sets_and_marks': True,
+            'conditional_skill_fixture': True,
             'right_edge_phone_and_tablet': True, 'inclusive_resource_and_party_rules': True, 'named_aura_stacks': True,
             'cooldown_switch_and_new_step_defaults': True, 'swipe_delete_skill_rows': True, 'neutral_stop_controls': True,
             'target_reset_and_skill_timing': True, 'bookmark_pad_correction': True,
@@ -106,17 +107,30 @@ def main():
     groups = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json'], text=True))['devices']
     choices = [d for group in groups.values() for d in group if d.get('isAvailable') and d['name'].startswith('iPhone')]
     requested = os.environ.get('AQW_SIMULATOR_UDID')
+    tablet_runtime = None
     if args.map_runtime and not requested:
-        from experimental.SkuaMobile.run_ios_check import choose_phone
+        from experimental.SkuaMobile.run_ios_check import choose_phone, version
         runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '-j'], text=True))
         sdk_version = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).strip()
-        requested = choose_phone(groups, runtimes['runtimes'], sdk_version)['udid']
+        phone = choose_phone(groups, runtimes['runtimes'], sdk_version)
+        tablet_runtime = phone['runtime']
+        if os.environ.get('GITHUB_ACTIONS'):
+            # Exercise two supported UIKit versions. The newest phone runtime on
+            # the hosted runner repeatedly stalled before launching the test app.
+            older = [r for r in runtimes['runtimes']
+                     if r.get('isAvailable') and '.iOS-' in r['identifier']
+                     and version(r['version'])[0] < phone['runtimeVersion'][0]
+                     and any(d.get('isAvailable') and d['name'].startswith('iPhone')
+                             for d in groups.get(r['identifier'], []))]
+            if older:
+                phone = choose_phone(groups, older, sdk_version)
+        requested = phone['udid']
     if requested: choices = [d for d in choices if d['udid'] == requested]
     if not choices: raise RuntimeError('The requested iPhone simulator is not available.')
     choices.sort(key=lambda d: (d['state'] != 'Booted', d['name']))
     devices = [choices[0]]
     if args.map_runtime:
-        runtime = next(key for key, names in groups.items() if any(d['udid'] == choices[0]['udid'] for d in names))
+        runtime = tablet_runtime or next(key for key, names in groups.items() if any(d['udid'] == choices[0]['udid'] for d in names))
         tablets = [d for d in groups[runtime] if d.get('isAvailable') and d['name'].startswith('iPad')]
         if not tablets:
             raise RuntimeError('No iPad is available on the selected iOS simulator runtime.')
