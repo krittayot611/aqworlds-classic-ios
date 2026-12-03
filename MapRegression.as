@@ -249,14 +249,14 @@ package {
             w.arrEvent=[]; w.strFrame="Enter"; w.strPad="Spawn";
             nav.begin(game,mark,"5",40); nav.observe(game,41);
             expect(jumps.length==2 && jumps[1]=="r1/Right/false" && !joins.length,"known cell jumps directly without an exit or a join");
-            w.strFrame="r1"; w.strPad="Right"; nav.observe(game,45);
+            w.strFrame="r1"; w.strPad="Right"; pad.name="Right"; nav.observe(game,45);
             expect(!nav.active && !player.target && mobStops==1,"arrival without targeting, walking or restarting combat");
             wolf.dataLeaf.intHP=0;
             expect(!nav.begin(game,mark,"5",46) && !nav.active && jumps.length==2 && clicks==1,"dead or same-pad spawn completes without combat");
             pad.name="Right"; w.strPad="Left";
             nav.begin(game,mark,"5",47); nav.observe(game,48);
-            expect(jumps.length==3 && jumps[2]=="r1/Right/false" && !nav.active,"same cell uses a real spawn entrance at most once");
-            w.strPad="Right";
+            expect(jumps.length==3 && jumps[2]=="r1/Right/false" && nav.active,"same cell uses a real spawn entrance at most once");
+            w.strPad="Right"; nav.observe(game,49);
             w.monmap[0].strPad="monsterOnly";
             expect(!nav.begin(game,mark,"5",49) && !nav.active && jumps.length==3,"unusable spawn pad finishes at the cell without a timeout");
             w.monmap[0].strPad="Right"; pad.name="Left";
@@ -302,8 +302,18 @@ package {
             expect(nav.begin(game,choice,"15",7002)!=null && jumps.length==jumpCount+1,"unlisted frame stays unavailable");
             expect(!nav.begin(game,choice,"13",7003) && jumps[jumpCount+1]=="r1/Left/false","unvisited spawn without a pad");
             expect(nav.observe(game,11003)!=null && !nav.active && jumps.length==jumpCount+2,"no retries or joins on rejection");
+            // A portal to a different map can reuse the local cell name.
+            door.tCell="r1"; door.tMap="elsewhere"; w.arrEvent=[door];
+            expect(!nav.begin(game,choice,"13",11003) && jumps.length==jumpCount+3,"foreign exit cannot hide a valid local cell");
+            // The destination has only a Right entrance. Center is not walkable.
+            w.strFrame="r1"; w.map.currentLabel="r1"; w.strPad="Center"; pad.name="Right";
+            nav.observe(game,11004); nav.observe(game,11005); nav.observe(game,11006);
+            expect(nav.active && jumps.length==jumpCount+4 && jumps[jumpCount+3]=="r1/Right/false","correct center landing once using the loaded entrance");
+            w.strPad="Right"; nav.observe(game,11007);
+            expect(!nav.active,"finish only after the game confirms the entrance");
+            door.tMap="";
             door.tCell="r7"; door.enabled=false; w.arrEvent=[door]; w.strFrame="Enter";
-            expect(nav.begin(game,choice,"14",11004)!=null && jumps.length==jumpCount+2,"disabled exit overrides a remembered pad");
+            expect(nav.begin(game,choice,"14",11004)!=null && jumps.length==jumpCount+4,"disabled exit overrides a remembered pad");
 
             w.mapLoadInProgress=true; expect(!nav.bookmark(game),"ignore incomplete map transitions");
         }
