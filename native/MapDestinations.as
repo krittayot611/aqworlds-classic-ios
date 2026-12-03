@@ -8,7 +8,7 @@ package {
         private var mobJump:Boolean;
         private var requestWorld:Object, requestConnection:Object, requestUser:String;
         private var deadline:int;
-        private var adjustedPad:Boolean;
+        private var adjustedPad:Boolean, usedDoor:Boolean;
         private var padCandidate:DisplayObject;
 
         // Only cells actually seen in this account's current map instance are cached.
@@ -17,7 +17,7 @@ package {
 
         public function get active():Boolean { return destination != null; }
         public function cancel():void {
-            destination = origin = null; mobJump = false; adjustedPad = false; padCandidate = null;
+            destination = origin = null; mobJump = false; adjustedPad = usedDoor = false; padCandidate = null;
             requestWorld = requestConnection = null; requestUser = null;
         }
 
@@ -82,7 +82,7 @@ package {
             return null;
         }
         private static function entrance(raw:String):String {
-            for each (var pad:String in ["Spawn","Center","Left","Right","Top","Bottom","Up","Down"])
+            for each (var pad:String in ["Left","Right","Top","Bottom","Up","Down"])
                 if (same(pad,raw)) return pad;
             return "";
         }
@@ -96,20 +96,22 @@ package {
             var hasExit:Boolean = false;
             for each (var exit:Object in SkillBag.field(w,"arrEvent")) {
                 if (!same(SkillBag.field(exit,"tCell"),cell)) continue;
+                var area:* = SkillBag.field(exit,"tMap");
+                if (area && !same(area,w.strMapName) && !same(area,w.strAreaName)) continue;
                 hasExit = true;
                 var control:InteractiveObject = exit as InteractiveObject;
                 if (!control || SkillBag.field(exit,"enabled") === false) continue;
-                var area:* = SkillBag.field(exit,"tMap");
-                if (area && !same(area,w.strMapName) && !same(area,w.strAreaName)) continue;
                 var parent:DisplayObject = control;
                 while (parent && parent != game && parent.visible && parent.alpha > 0) parent = parent.parent;
                 if (parent !== game) continue;
                 if (control.hasEventListener(MouseEvent.CLICK)) {
                     if (!control.mouseEnabled) continue;
+                    if (mobJump) { usedDoor = true; destination.pad = SkillBag.field(exit,"tPad") || ""; }
                     control.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false));
                     return null;
                 }
                 if (SkillBag.field(w,"mapEventTrigger") is Function) {
+                    if (mobJump) { usedDoor = true; destination.pad = SkillBag.field(exit,"tPad") || ""; }
                     w.mapEventTrigger(control);
                     return null;
                 }
@@ -120,7 +122,7 @@ package {
             if ((!known && (!mobJump || !label)) || !(SkillBag.field(w,"moveToCell") is Function))
                 return finish("No direct jump is available to this cell.");
             // Monster markers are not necessarily player entrances.
-            if (mobJump) pad = entrance(pad) || known || "Left";
+            if (mobJump) destination.pad = pad = entrance(pad) || entrance(known) || "Left";
             w.moveToCell(label || cell,pad,false);
             return null;
         }
@@ -140,7 +142,7 @@ package {
                     if (spawn.id == mob) { current = spawn; break; }
                 }
                 if (!current) return "This monster is no longer listed. Refresh Mobs.";
-                dest = {area:here.area,cell:current.cell,pad:current.pad};
+                dest = {area:here.area,cell:current.cell,pad:entrance(current.pad)};
                 // Use the same stop control as a player leaving combat. A travel tap
                 // must not carry the previous target or auto-attack into the jump.
                 if ((SkillBag.field(w.myAvatar,"target") || SkillBag.field(SkillBag.field(w,"autoActionTimer"),"running")) &&
@@ -176,18 +178,34 @@ package {
                     finish("The game sent you to another cell.");
             }
             var w:Object = game.world;
-            if (same(here.pad,destination.pad) || (mobJump && !destination.pad)) return finish();
+            if (mobJump) {
+                // A monster marker and the generic Center/Spawn pads can sit outside
+                // the walkable floor. Resolve an entrance on the loaded destination.
+                if (usedDoor && destination.pad && same(here.pad,destination.pad) && !same(here.pad,"Center") && !same(here.pad,"Spawn")) return finish();
+                var map:Object = SkillBag.field(w,"map");
+                if (!same(SkillBag.field(map,"currentLabel"),here.cell)) return null;
+                var entry:DisplayObject;
+                if (destination.pad && !same(destination.pad,"Center") && !same(destination.pad,"Spawn"))
+                    entry = savedPadOnFrame(map,here.cell,destination.pad);
+                if (!entry && entrance(here.pad)) entry = savedPadOnFrame(map,here.cell,here.pad);
+                if (!entry) {
+                    for each (var side:String in ["Left","Right","Top","Bottom","Up","Down"]) {
+                        entry = savedPadOnFrame(map,here.cell,side);
+                        if (entry) break;
+                    }
+                }
+                if (!entry) return null;
+                destination.pad = entry.name;
+            }
+            if (same(here.pad,destination.pad)) return finish();
             if (adjustedPad) return null;
             var pad:DisplayObject = savedPadOnFrame(SkillBag.field(w,"map"),here.cell,destination.pad);
-            // A spawn pad is optional. Reaching its cell completes the jump even if
-            // the monster is down or its spawn marker is not a player entrance.
-            if (mobJump && !pad) return finish();
             // Some maps keep playing ambient animation. Require the same real pad on two
             // observations of the destination cell instead of waiting for all animation to stop.
             if (pad && pad === padCandidate && SkillBag.field(w,"moveToCell") is Function) {
                 adjustedPad = true;
                 w.moveToCell(here.cell,pad.name,false);
-                if (mobJump) return finish();
+
             }
             padCandidate = pad;
             return null;
