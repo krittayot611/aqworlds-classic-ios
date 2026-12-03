@@ -37,7 +37,7 @@ static UIStackView *stack(NSArray<UIView *> *views, BOOL horizontal, CGFloat spa
 }
 
 static void revealPanel(UIView *panel) {
-    if (!UIView.areAnimationsEnabled || UIAccessibilityIsReduceMotionEnabled()) return;
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.fromValue = @0;
     fade.toValue = @1;
@@ -45,6 +45,28 @@ static void revealPanel(UIView *panel) {
     fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     [panel.layer addAnimation:fade forKey:@"aqw.panel.open"];
 }
+
+// UIKit installs the popover chrome during layout. Attach the fade in that
+// transaction, before the panel's first frame is committed.
+@interface AQWMapChoiceList : AQWChoiceList
+@property(nonatomic) BOOL openingFadePending;
+@end
+
+@implementation AQWMapChoiceList
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    if (!self.openingFadePending) return;
+    UIPresentationController *presentation = self.navigationController.presentationController;
+    UIView *container = presentation.containerView;
+    if (!container || ![self.view isDescendantOfView:container]) return;
+    self.openingFadePending = NO;
+    // Fade the arrow and background with the table. Keep the game visible if
+    // UIKit supplies a shared container.
+    UIView *game = presentation.presentingViewController.viewIfLoaded;
+    UIView *panel = [game isDescendantOfView:container] ? presentation.presentedView : container;
+    revealPanel(panel);
+}
+@end
 
 @interface AQWBotDrawer () <UIPopoverPresentationControllerDelegate>
 @property(nonatomic, copy) AQWBotCommand command;
@@ -55,7 +77,8 @@ static void revealPanel(UIView *panel) {
 @property(nonatomic,copy) NSString *classID, *equipped;
 @property(nonatomic,strong) NSNumber *session;
 @property(nonatomic,weak) UIViewController *modal;
-@property(nonatomic,weak) AQWChoiceList *mapList, *pendingJumpList;
+@property(nonatomic,weak) AQWMapChoiceList *mapList;
+@property(nonatomic,weak) AQWChoiceList *pendingJumpList;
 @property(nonatomic,copy) NSString *requestedMapTool, *travelTool, *feedbackTool, *mapFeedback;
 @property(nonatomic,strong) UIButton *handle, *mobsButton, *bookmarkButton, *run, *chooseClass, *chooseSet, *addSet, *editSet, *deleteSet;
 @property(nonatomic,strong) UILabel *stateLine, *dot;
@@ -377,7 +400,7 @@ static void revealPanel(UIView *panel) {
     if (expanded && changed) {
         self.command(@{@"action":@"bag"});
         self.requestedMapTool = nil;
-        revealPanel(self.card);
+        if (UIView.areAnimationsEnabled) revealPanel(self.card);
     }
     if (changed && self.window)
         UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,expanded ? self.chooseClass : self.handle);
@@ -433,11 +456,9 @@ static void revealPanel(UIView *panel) {
         pop.backgroundColor = AQWCharcoal(); pop.delegate = self;
     }
     self.modal = vc;
-    BOOL mapPanel = self.mapList && [vc isKindOfClass:UINavigationController.class] &&
-        ((UINavigationController *)vc).topViewController == self.mapList;
-    [host presentViewController:vc animated:!mapPanel completion:^{
-        if (mapPanel) revealPanel(vc.presentationController.presentedView ?: vc.view);
-    }];
+    BOOL mapPanel = vc == self.mapList.navigationController;
+    if (mapPanel) self.mapList.openingFadePending = UIView.areAnimationsEnabled;
+    [host presentViewController:vc animated:!mapPanel completion:nil];
 }
 - (UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller {
     return UIModalPresentationNone;
@@ -610,9 +631,12 @@ static void revealPanel(UIView *panel) {
         NSDictionary *entry = entries[choice.integerValue];
         self.command(@{@"action":@"travel",@"session":session,@"dest":entry});
     };
-    AQWChoiceList *list = self.mapList;
-    BOOL visible = list && list.view.window;
-    if (!visible) list = [[AQWChoiceList alloc] initWithTitle:mobs ? @"Mobs" : @"Bookmark"
+    AQWMapChoiceList *list = self.mapList;
+    UINavigationController *navigation = list.navigationController;
+    UIViewController *presented = self.window.rootViewController.presentedViewController;
+    BOOL visible = list.viewIfLoaded.window != nil || (navigation && navigation == presented);
+    if (presented && (presented != navigation || navigation.isBeingDismissed)) return;
+    if (!visible) list = [[AQWMapChoiceList alloc] initWithTitle:mobs ? @"Mobs" : @"Bookmark"
         rows:rows selected:nil searchable:mobs choose:choose];
     __weak AQWBotDrawer *drawer = self;
     if (!mobs) list.removeItem = ^(NSDictionary *entry) {
