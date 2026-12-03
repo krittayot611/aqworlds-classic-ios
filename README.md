@@ -8,18 +8,20 @@ An unofficial iOS and iPadOS client for AQWorlds Classic.
 
 </div>
 
+**1.1.14 Unstable.** All accounts on the same iPhone or iPad can see the same saved skill sets and map marks. To start a set, sign in with a character that owns its class. The table below lists the published builds.
+
 ## Downloads
 
 | Channel | Version | IPA |
 | --- | --- | --- |
 | Stable | 1 | [Download Classic IPA (no bot)](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1/AQWorlds-Classic-1.ipa) |
-| Unstable | 1.1.13 | [Download IPA with Skills, Mobs and Bookmark](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.13-unstable/AQWorlds-Classic-1.1.13-unstable.ipa) |
+| Unstable | 1.1.14 | [Download IPA with Skills, Mobs and Bookmark](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.14-unstable/AQWorlds-Classic-1.1.14-unstable.ipa) |
 
 Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. Unstable **1.1.13** fills the margins with the game’s textured background. The controls are centered in the usable space to the right of the game. On iPad and other screens with a wide margin above or below the game, the controls sit in a row on the right. Mobs and Marks fade in once when you open them. Refreshing the list keeps the panel visible. All three panels respect Reduce Motion. Opening a panel keeps the game centered at the same scale.
 
 | Open | What you can do |
 | --- | --- |
-| **Skills** | Choose a class from the signed-in character’s bag, select a set, then tap **Start** or **Stop**. Accounts on the same device share sets for classes they own. Tap **Edit** to see the casting order and the class’s four numbered skill names once its skill bar has loaded. Swipe left on a skill to delete it. |
+| **Skills** | Choose a class from the signed-in character’s bag, select a set, then tap **Start** or **Stop**. All accounts on this device can view saved sets. Starting a set requires its class. Tap **Edit** to see the casting order and the class’s four numbered skill names once its skill bar has loaded. Swipe left on a skill to delete it. |
 | **Mobs** | Tap a monster to jump to its cell. If its spawn has a usable entrance pad, the app can land there. The jump clears the previous combat target and stops any active skill rotation. You choose when to attack. Search by name, cell or spawn ID to distinguish monsters with the same name. |
 | **Marks** (Bookmark) | Tap **Mark current location** to save the map, room number, cell and entrance pad on this device. Select a bookmark to return. A bookmark in another map or numbered room makes one join request. Swipe left to delete a bookmark. |
 
@@ -29,7 +31,7 @@ Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. Unstable **1
 
 **Targeting and travel.** In **Skills**, **Selected** uses the monster you tap in the game. **Auto in room** picks a monster in the current cell and approaches it using its normal attack range. **Mobs** can jump to a listed monster’s cell on the loaded map, even on a first visit or while the monster is respawning. It uses the game’s travel controls and stays in the same numbered room. Landing is at a player entrance, which can be some distance from the monster. The list closes once the game reports arrival. If the route is unavailable or the game does not confirm the jump, the reason appears at the top of the list. Bookmarks check the saved cell and entrance and correct the pad at most once. You can cancel a pending jump from either map list. [Skua’s Auto and Jump controls](https://github.com/auqw/Skua/blob/master/usage.md) · [Grimlite Rev toolbar](https://auqw.github.io/d/guide.html)
 
-**Interface preview.** [Open Skills on iPhone in 1.1.12](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.12-unstable/AQWorlds-Classic-1.1.12-Menu-open.png). The [1.1.13 simulator run](https://github.com/krittayot611/aqworlds-classic-ios/actions/runs/47047907713) captured the start of the Mobs fade on iPad. Verification of complete opens on iPhone and iPad is still pending.
+**Interface preview.** [Open Skills on iPhone in 1.1.12](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.12-unstable/AQWorlds-Classic-1.1.12-Menu-open.png). The [1.1.13 simulator run](https://github.com/krittayot611/aqworlds-classic-ios/actions/runs/47047907713) captured the start of the Mobs fade on iPad. The [1.1.14 simulator tests](https://github.com/krittayot611/aqworlds-classic-ios/actions/runs/47117150376) confirmed a single fade when opening Mobs and Marks on iPhone and iPad.
 
 <details>
 <summary>Version history and earlier downloads</summary>
@@ -50,6 +52,7 @@ Classic 1 uses manual touch controls. iOS displays it as **1.0.0**. Unstable **1
 | [1.1.11](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.11-unstable) | — | Centered right-side controls and travel-only Mobs jumps |
 | [1.1.12](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.12-unstable) | — | Edge-to-edge background, matching panel fades and Mobs jumps to unvisited cells |
 | [1.1.13](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.13-unstable) | — | Fixed the double flash when opening Mobs and Marks |
+| [1.1.14](https://github.com/krittayot611/aqworlds-classic-ios/releases/tag/v1.1.14-unstable) | — | Shared skill sets and map marks across accounts on one device |
 
 </details>
 
