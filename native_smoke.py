@@ -63,9 +63,12 @@ def check_panel_openings(udid, probe, output):
                                    text=True, timeout=30).strip()
     report = Path(data) / 'Documents/map-panels.json'
     report.unlink(missing_ok=True)
-    run('xcrun', 'simctl', 'launch', udid, identifier, timeout=60)
+    # SpringBoard can still be starting after the installer becomes available.
+    # A delayed launch acknowledgement should not discard a completed report.
+    launch = None
+    next_attempt = 0
     try:
-        deadline = time.monotonic() + 60
+        deadline = time.monotonic() + 420
         while time.monotonic() < deadline:
             if report.exists():
                 readings = json.loads(report.read_text())
@@ -75,10 +78,19 @@ def check_panel_openings(udid, probe, output):
                     raise RuntimeError('Popover transition check failed: ' + str(readings))
                 print('Mobs and Marks each opened twice with one fade per opening.', flush=True)
                 return
+            if (launch is None or launch.poll() not in (None, 0)) and time.monotonic() >= next_attempt:
+                launch = subprocess.Popen(['xcrun', 'simctl', 'launch', udid, identifier])
+                next_attempt = time.monotonic() + 10
             time.sleep(.25)
         raise RuntimeError('The popover transition probe did not return frame samples.')
     finally:
-        subprocess.run(['xcrun', 'simctl', 'terminate', udid, identifier], timeout=30, check=False)
+        if launch and launch.poll() is None:
+            launch.kill()
+            launch.wait()
+        try:
+            subprocess.run(['xcrun', 'simctl', 'terminate', udid, identifier], timeout=30, check=False)
+        except subprocess.TimeoutExpired:
+            print('Simulator did not acknowledge termination of the panel probe.', flush=True)
 
 
 def main():
