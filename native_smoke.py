@@ -37,6 +37,50 @@ def run(*command, **kwargs):
     return subprocess.run([str(c) for c in command], check=True, **kwargs)
 
 
+def build_panel_probe(root, directory, platform_sdk):
+    probe = directory / 'PanelProbe.app'
+    probe.mkdir()
+    (probe / 'Info.plist').write_bytes(plistlib.dumps({
+        'CFBundleIdentifier': 'com.personal.aqwpanelprobe', 'CFBundleExecutable': 'PanelProbe',
+        'CFBundleName': 'PanelProbe', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
+        'CFBundleShortVersionString': '1', 'UIDeviceFamily': [1, 2], 'MinimumOSVersion': '15.0',
+        'UILaunchScreen': {}, 'UIRequiresFullScreen': True,
+        'UISupportedInterfaceOrientations': ['UIInterfaceOrientationLandscapeRight', 'UIInterfaceOrientationLandscapeLeft'],
+    }))
+    from platform import machine
+    sources = [root / 'native' / name for name in ('MapPanelProbe.m', 'BotDrawer.m', 'SkillEditor.m', 'SkillSets.m')]
+    run('xcrun', 'clang', '-fobjc-arc', '-fmodules', '-isysroot', platform_sdk,
+        '-target', f'{machine()}-apple-ios15.0-simulator', *sources, '-framework', 'Foundation',
+        '-framework', 'UIKit', '-framework', 'QuartzCore', '-framework', 'CoreGraphics', '-o', probe / 'PanelProbe')
+    run('codesign', '--force', '--sign', '-', probe)
+    return probe
+
+
+def check_panel_openings(udid, probe, output):
+    identifier = 'com.personal.aqwpanelprobe'
+    run('xcrun', 'simctl', 'install', udid, probe, timeout=90)
+    data = subprocess.check_output(['xcrun', 'simctl', 'get_app_container', udid, identifier, 'data'],
+                                   text=True, timeout=30).strip()
+    report = Path(data) / 'Documents/map-panels.json'
+    report.unlink(missing_ok=True)
+    run('xcrun', 'simctl', 'launch', udid, identifier, timeout=60)
+    try:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if report.exists():
+                readings = json.loads(report.read_text())
+                (output / report.name).write_bytes(report.read_bytes())
+                if ([x['panel'] for x in readings] != ['mobs','marks','mobs','marks']
+                        or not all(x['passed'] for x in readings)):
+                    raise RuntimeError('Popover transition check failed: ' + str(readings))
+                print('Mobs and Marks each opened twice with one fade per opening.', flush=True)
+                return
+            time.sleep(.25)
+        raise RuntimeError('The popover transition probe did not return frame samples.')
+    finally:
+        subprocess.run(['xcrun', 'simctl', 'terminate', udid, identifier], timeout=30, check=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sdk', required=True, type=Path)
@@ -93,6 +137,8 @@ def main():
             from experimental.SkuaMobile.NativeHost.map_payload import embed
             embed(args.map_runtime, app, simulator=True)
         run('codesign', '--force', '--sign', '-', app)
+        probe = build_panel_probe(root, directory, platform_sdk) if args.map_runtime else None
+        failures = []
         for device in devices:
             is_tablet = device['name'].startswith('iPad')
             folder = output / 'ipad' if is_tablet else output
@@ -105,19 +151,24 @@ def main():
                                                 device['deviceTypeIdentifier'], runtime_id], text=True).strip()
                 device = dict(device, udid=udid, state='Shutdown')
             try:
-                check_device(device, folder, app, bundle_id, expected)
+                check_device(device, folder, app, bundle_id, expected, probe)
+            except (RuntimeError, subprocess.SubprocessError) as error:
+                failures.append(f"{device['name']}: {error}")
+                print(failures[-1], flush=True)
             finally:
                 if disposable:
                     subprocess.run(['xcrun', 'simctl', 'delete', device['udid']], check=False, timeout=90)
                 elif args.map_runtime and device['state'] != 'Booted':
                     subprocess.run(['xcrun', 'simctl', 'shutdown', device['udid']], check=False, timeout=90)
+        if failures:
+            raise RuntimeError('\n'.join(failures))
 
 
 def capture_drawer_states(udid, bundle_id, marker, output, expected):
     run('xcrun', 'simctl', 'io', udid, 'screenshot', output / 'tools-open.png')
     run('xcrun', 'simctl', 'terminate', udid, bundle_id)
     marker.unlink(missing_ok=True)
-    run('xcrun', 'simctl', 'launch', udid, bundle_id, '--aqw-preview-closed')
+    run('xcrun', 'simctl', 'launch', udid, bundle_id, '--aqw-preview-closed', timeout=90)
     deadline = time.monotonic() + 150
     while time.monotonic() < deadline:
         log = marker.read_text() if marker.exists() else ''
@@ -129,10 +180,10 @@ def capture_drawer_states(udid, bundle_id, marker, output, expected):
         time.sleep(1)
     raise RuntimeError('The collapsed simulator view did not finish loading.')
 
-def check_device(device, output, app, bundle_id, expected):
+def check_device(device, output, app, bundle_id, expected, probe):
     udid = device['udid']
     print('Starting native-background check on ' + device['name'], flush=True)
-    if device['state'] != 'Booted': run('xcrun', 'simctl', 'boot', udid)
+    if device['state'] != 'Booted': run('xcrun', 'simctl', 'boot', udid, timeout=120)
     # Installation is the first service this test needs. Wait for that service
     # directly rather than blocking on unrelated system-app migration.
     deadline = time.monotonic() + 540
@@ -143,9 +194,12 @@ def check_device(device, output, app, bundle_id, expected):
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
             if time.monotonic() >= deadline: raise
             time.sleep(5)
-    data = Path(subprocess.check_output(['xcrun', 'simctl', 'get_app_container', udid, bundle_id, 'data'], text=True).strip())
+    if probe:
+        check_panel_openings(udid, probe, output)
+    data = Path(subprocess.check_output(['xcrun', 'simctl', 'get_app_container', udid, bundle_id, 'data'],
+                                       text=True, timeout=30).strip())
     marker = data / 'Documents/aqw-startup.log'; marker.unlink(missing_ok=True)
-    run('xcrun', 'simctl', 'launch', udid, bundle_id)
+    run('xcrun', 'simctl', 'launch', udid, bundle_id, timeout=90)
     try:
         deadline = time.monotonic() + (180 if expected else 100)
         while time.monotonic() < deadline:
