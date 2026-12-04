@@ -9,9 +9,9 @@ Play the original AdventureQuest Worlds on iPhone or iPad with touch controls. T
 | Edition | What's included | Download |
 | --- | --- | --- |
 | Stable · Classic 1 | Manual touch controls | [Classic 1 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1/AQWorlds-Classic-1.ipa) |
-| Unstable · 1.1.14 | Skills, Mobs and Marks | [1.1.14 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.14-unstable/AQWorlds-Classic-1.1.14-unstable.ipa) |
+| Unstable · 1.1.15 | Skills, Mobs and Marks | [1.1.15 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.15-unstable/AQWorlds-Classic-1.1.15-unstable.ipa) |
 
-Classic 1 appears as **1.0.0** in iOS. In **1.1.14**, every login on the same device shares saved skill sets and map marks. Editing or deleting an entry affects all accounts on that installation.
+Classic 1 appears as **1.0.0** in iOS. Since **1.1.14**, every login on the same device shares saved skill sets and map marks. Editing or deleting an entry affects all accounts on that installation.
 
 [Release notes and older downloads](https://github.com/krittayot611/aqworlds-classic-ios/releases)
 
@@ -52,7 +52,7 @@ Tap **Edit** to arrange the casting order. The four numbered skills show their n
 
 Tap a monster to jump to its cell in the current map and numbered room. Search by name, cell or spawn ID if several monsters share a name. A jump stops the current rotation and clears your target. Tap a monster in the game when you're ready to attack.
 
-You can jump to an unvisited cell or a respawning monster. You land at an available entrance pad, which can be some distance from the spawn. The list closes when the game confirms arrival. If the jump fails, the reason appears at the top of the list.
+You can jump to an unvisited cell or a respawning monster. Mobs follows the map door when one is available. On a direct jump, if the game places you in the center, Mobs looks for a side entrance in the loaded cell and requests it once. The list closes when the game confirms arrival. If the jump fails, the reason appears at the top of the list.
 
 ### Marks
 
@@ -64,7 +64,7 @@ Sign in on the AQWorlds login screen inside the app. The game sends your credent
 
 ## Testing and bug reports
 
-The 1.1.14 simulator checks covered account switching and opening the Mobs and Marks panels on iPhone 16 and iPad Air. Physical-device testing for this build is still pending. [Test run](https://github.com/krittayot611/aqworlds-classic-ios/actions/runs/47117150376) · [Skills on iPhone (1.1.12 screenshot)](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.12-unstable/AQWorlds-Classic-1.1.12-Menu-open.png)
+The 1.1.15 simulator checks cover doors with matching cell names and correction of a center landing to a side entrance. Physical-device testing for this build is still pending. [Test run](https://github.com/krittayot611/aqworlds-classic-ios/actions/runs/47185031913) · [Skills on iPhone (1.1.12 screenshot)](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.12-unstable/AQWorlds-Classic-1.1.12-Menu-open.png)
 
 When reporting a bug, include your device model, OS version, app version and the steps that reproduce it. For a layout issue, attach a screenshot. [Open an issue](https://github.com/krittayot611/aqworlds-classic-ios/issues)
 
