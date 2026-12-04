@@ -8,10 +8,10 @@ Play the original AdventureQuest Worlds on iPhone or iPad with touch controls. T
 
 | Edition | What's included | Download |
 | --- | --- | --- |
-| Stable · Classic 1 | Manual touch controls | [Classic 1 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1/AQWorlds-Classic-1.ipa) |
-| Unstable · 1.1.15 | Skills, Mobs and Marks | [1.1.15 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1.1.15-unstable/AQWorlds-Classic-1.1.15-unstable.ipa) |
+| **Stable · 2** | Touch controls, Skills, Mobs and Marks | [Stable 2 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v2/AQWorlds-Classic-2.ipa) |
+| Legacy · Classic 1 | Manual touch controls | [Classic 1 IPA](https://github.com/krittayot611/aqworlds-classic-ios/releases/download/v1/AQWorlds-Classic-1.ipa) |
 
-Classic 1 appears as **1.0.0** in iOS. Since **1.1.14**, every login on the same device shares saved skill sets and map marks. Editing or deleting an entry affects all accounts on that installation.
+Stable 2 promotes the tested 1.1.15 build. iOS displays Stable 2 as **2.0.0**. Classic 1 appears as **1.0.0** in iOS. Since **1.1.14**, every login on the same device shares saved skill sets and map marks. Editing or deleting an entry affects all accounts on that installation.
 
 [Release notes and older downloads](https://github.com/krittayot611/aqworlds-classic-ios/releases)
 
@@ -25,7 +25,7 @@ Use a 64-bit iPhone or iPad and a Windows PC or Mac with [Sideloadly](https://si
 
 **Updating an existing installation?** Install the new IPA over the current app using the same Apple ID, signing team and bundle ID to keep your saved data. Re-sign when the provisioning profile expires.
 
-## Using the Unstable toolbar
+## Using the toolbar in Stable 2
 
 The toolbar sits along the right side of the game. Opening a panel keeps the game at the same scale. All three panels respect Reduce Motion.
 

@@ -79,8 +79,9 @@ def main():
     output = root / "output"
     output.mkdir(exist_ok=True)
     version = ET.parse(root / "build/Probe-app.xml").find("{*}versionNumber").text
-    suffix = "-unstable" if args.map_runtime else ""
-    final_ipa = output / ("AQWorlds-Classic-" + version + suffix + ".ipa")
+    release_name = "2" if version == "2.0.0" else version
+    suffix = "-unstable" if args.map_runtime and version != "2.0.0" else ""
+    final_ipa = output / ("AQWorlds-Classic-" + release_name + suffix + ".ipa")
     final_ipa.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="aqw-packaging-") as temp:
         directory = Path(temp)
@@ -138,4 +139,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
